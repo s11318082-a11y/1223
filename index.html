@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GHOST APARTMENT｜幽靈公寓 Q版可愛版</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #2b2140; color: #fff8f0;
+    font-family: 'Zen Maru Gothic', 'Fredoka', sans-serif;
+  }
+  canvas#gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+  /* 柔和童話光暈邊框 */
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(circle at center, transparent 58%, rgba(45, 30, 75, 0.42) 100%);
+  }
+  /* 柔和粉紅受傷閃光 */
+  #damageOverlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 7;
+    background: radial-gradient(circle at center, rgba(255, 182, 193, 0) 35%, rgba(255, 118, 168, 0.55) 100%);
+    opacity: 0; transition: opacity 0.16s ease-out;
+  }
+
+  /* Q版標題字體 */
+  .cute-title {
+    font-family: 'Fredoka', 'Zen Maru Gothic', sans-serif;
+    letter-spacing: 0.06em;
+    text-shadow: 0 4px 0 #5b3c88, 0 8px 20px rgba(45, 25, 70, 0.55);
+  }
+  .cute-card {
+    background: rgba(58, 42, 88, 0.78);
+    border: 3px solid rgba(255, 224, 240, 0.7);
+    box-shadow: 0 8px 0 rgba(38, 25, 62, 0.55), 0 12px 24px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(6px);
+  }
+  .cute-btn {
+    background: linear-gradient(180deg, #ff9ec4 0%, #f472b6 100%);
+    border: 3px solid #fff3f8;
+    color: #ffffff;
+    text-shadow: 0 2px 0 rgba(157, 23, 77, 0.45);
+    box-shadow: 0 5px 0 #be185d, 0 8px 16px rgba(0,0,0,0.2);
+    transition: all 0.15s ease;
+    border-radius: 999px;
+  }
+  .cute-btn:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.02);
+    filter: brightness(1.06);
+  }
+  .cute-btn:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #be185d;
+  }
+  .cute-btn-mint {
+    background: linear-gradient(180deg, #6ee7b7 0%, #34d399 100%);
+    box-shadow: 0 5px 0 #059669, 0 8px 16px rgba(0,0,0,0.2);
+    text-shadow: 0 2px 0 rgba(6, 95, 70, 0.45);
+  }
+  .cute-btn-blue {
+    background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 100%);
+    box-shadow: 0 5px 0 #0284c7, 0 8px 16px rgba(0,0,0,0.2);
+    text-shadow: 0 2px 0 rgba(7, 89, 133, 0.45);
+  }
+  .cute-btn-amber {
+    background: linear-gradient(180deg, #fde68a 0%, #fbbf24 100%);
+    color: #5b3200;
+    text-shadow: none;
+    box-shadow: 0 5px 0 #d97706, 0 8px 16px rgba(0,0,0,0.2);
+  }
+  .cute-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* 可愛星星準星 */
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; width: 26px; height: 26px;
+    transform: translate(-50%, -50%); pointer-events: none; z-index: 12;
+    transition: transform 0.12s ease;
+  }
+  #crosshair.aiming { transform: translate(-50%, -50%) scale(0.68); }
+  .ch-ring {
+    position: absolute; inset: 0; border: 2.5px dashed rgba(255, 240, 200, 0.9);
+    border-radius: 50%;
+    box-shadow: 0 0 6px rgba(255, 182, 212, 0.8);
+  }
+  .ch-dot {
+    position: absolute; left: 50%; top: 50%; width: 6px; height: 6px;
+    background: #fef08a; border: 1.5px solid #f472b6;
+    border-radius: 50%; transform: translate(-50%, -50%);
+  }
+
+  /* 輕微晃動 */
+  @keyframes cuteWobble {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-4px, 3px); }
+    50% { transform: translate(4px, -2px); }
+    75% { transform: translate(-3px, -3px); }
+    100% { transform: translate(0, 0); }
+  }
+  .shaking { animation: cuteWobble 0.22s ease-in-out; }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: rgba(255,255,255,0.1); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb { background: #f472b6; border-radius: 99px; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- 柔和濾鏡 -->
+<div class="vignette"></div>
+<div id="damageOverlay"></div>
+
+<!-- 可愛準星 -->
+<div id="crosshair" class="hidden">
+  <div class="ch-ring"></div>
+  <div class="ch-dot"></div>
+</div>
+
+<!-- 遊戲內 HUD -->
+<div id="hud" class="hidden fixed inset-0 pointer-events-none z-10 p-4 md:p-6 flex flex-col justify-between">
+  <!-- 頂部：任務卡與倒數 -->
+  <div class="flex justify-between items-start gap-4">
+    <div class="cute-card rounded-3xl px-5 py-3 max-w-sm">
+      <div class="flex items-center gap-2 mb-1">
+        <span id="hudFloor" class="px-2.5 py-0.5 text-xs font-bold bg-pink-400 text-white rounded-full shadow">1F 大廳</span>
+        <span id="hudChapter" class="text-xs text-amber-200 font-bold tracking-wide">第一章：可愛探險</span>
+      </div>
+      <div id="hudObjective" class="text-sm text-white font-bold leading-snug">探索一樓，找到管理室小鑰匙與玩具手槍！</div>
+      <div id="hudSubProgress" class="text-xs text-pink-200 mt-1">可愛日記：0/3 ｜ 隱藏線索：0/2</div>
+    </div>
+
+    <!-- 中央逃生倒數 -->
+    <div id="escapeTimerBox" class="hidden cute-card rounded-3xl px-5 py-2 text-center border-amber-300 bg-purple-900/90">
+      <div class="text-[11px] tracking-widest text-amber-200 font-bold">✨ 逃生派對倒數 ✨</div>
+      <div id="escapeTimer" class="text-2xl font-mono font-bold text-white">01:30</div>
+    </div>
+
+    <!-- 右上快捷提示 -->
+    <div class="hidden md:block cute-card rounded-3xl px-4 py-2.5 text-[11px] text-amber-100 space-y-0.5 text-right font-semibold">
+      <div>[E] 互動 / 開門 / 撿寶</div>
+      <div>[F] 暖黃手電筒 ｜ [Tab] 背包</div>
+      <div>[1-4] 玩具槍 ｜ [R] 補泡泡</div>
+      <div>[右鍵] 瞄準 ｜ [ESC] 暫停</div>
+    </div>
+  </div>
+
+  <!-- 幽靈王 BOSS 血條 -->
+  <div id="bossBarWrap" class="hidden fixed top-24 left-1/2 -translate-x-1/2 w-[90vw] max-w-lg cute-card rounded-full px-5 py-2.5">
+    <div class="flex justify-between text-xs font-bold text-amber-200 mb-1">
+      <span>👑 可愛幽靈王・BOSS</span>
+      <span id="bossHpText">450 / 450</span>
+    </div>
+    <div class="w-full h-3.5 bg-purple-950/80 rounded-full overflow-hidden border-2 border-white/60">
+      <div id="bossHpBar" class="h-full bg-gradient-to-r from-amber-300 via-pink-400 to-purple-400 transition-all duration-100 rounded-full" style="width:100%"></div>
+    </div>
+  </div>
+
+  <!-- 互動提示與浮動訊息 -->
+  <div class="fixed left-1/2 top-[60%] -translate-x-1/2 flex flex-col items-center gap-2">
+    <div id="interactPrompt" class="hidden bg-amber-300 text-purple-950 border-2 border-white px-5 py-1.5 rounded-full text-sm font-black shadow-lg">
+      按 E 互動
+    </div>
+    <div id="toastMsg" class="hidden cute-card rounded-full px-5 py-2 text-sm font-bold text-amber-100 text-center max-w-md"></div>
+  </div>
+
+  <!-- 底部：狀態與武器 -->
+  <div class="flex justify-between items-end gap-4">
+    <!-- 左下角：愛心血量、星星體力、手電筒 -->
+    <div class="cute-card rounded-3xl p-4 w-64 md:w-72 space-y-2.5">
+      <div>
+        <div class="flex justify-between text-xs mb-1 font-bold">
+          <span class="text-pink-300">💖 愛心血量</span>
+          <span id="hpText" class="text-white">100 / 100</span>
+        </div>
+        <div class="w-full h-3 bg-purple-950/70 rounded-full overflow-hidden border-2 border-pink-200/70">
+          <div id="hpBar" class="h-full bg-gradient-to-r from-pink-400 to-rose-400 transition-all duration-150 rounded-full" style="width:100%"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between text-xs mb-1 font-bold">
+          <span class="text-emerald-300">⭐ 星星體力</span>
+          <span id="spText" class="text-white">100%</span>
+        </div>
+        <div class="w-full h-2.5 bg-purple-950/70 rounded-full overflow-hidden border-2 border-emerald-200/70">
+          <div id="spBar" class="h-full bg-gradient-to-r from-emerald-300 to-teal-300 transition-all duration-75 rounded-full" style="width:100%"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between text-xs mb-1 font-bold">
+          <span class="text-amber-200">🔦 小夜燈電量 [F]</span>
+          <span id="batText" class="text-white">100%</span>
+        </div>
+        <div class="w-full h-2.5 bg-purple-950/70 rounded-full overflow-hidden border-2 border-amber-200/70">
+          <div id="batBar" class="h-full bg-gradient-to-r from-amber-300 to-yellow-200 transition-all duration-100 rounded-full" style="width:100%"></div>
+        </div>
+      </div>
+      <div id="statusBadge" class="text-[11px] text-pink-100 font-semibold">狀態：元氣滿滿 ✨</div>
+    </div>
+
+    <!-- 右下角：玩具武器與彈藥 -->
+    <div class="cute-card rounded-3xl p-4 min-w-[235px] text-right">
+      <div id="weaponName" class="text-sm font-bold text-amber-200 mb-0.5">還沒拿玩具槍喔</div>
+      <div class="flex justify-end items-baseline gap-1 font-mono">
+        <span id="ammoMag" class="text-3xl font-black text-white">--</span>
+        <span class="text-pink-200 text-lg">/</span>
+        <span id="ammoRes" class="text-lg text-amber-100 font-bold">--</span>
+      </div>
+      <div id="reloadState" class="text-[11px] text-sky-200 h-4 font-bold"></div>
+      <div class="flex justify-end gap-1.5 mt-1.5 text-[10px] font-bold">
+        <span id="wSlot1" class="px-2 py-0.5 rounded-full bg-purple-950/60 border border-white/30 text-white/50">1 手槍</span>
+        <span id="wSlot2" class="px-2 py-0.5 rounded-full bg-purple-950/60 border border-white/30 text-white/50">2 霰彈</span>
+        <span id="wSlot3" class="px-2 py-0.5 rounded-full bg-purple-950/60 border border-white/30 text-white/50">3 衝鋒</span>
+        <span id="wSlot4" class="px-2 py-0.5 rounded-full bg-purple-950/60 border border-white/30 text-white/50">4 驅魔</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 主選單 -->
+<div id="mainMenu" class="fixed inset-0 z-20 flex flex-col justify-center px-8 md:px-20 bg-gradient-to-r from-[#2b1f45]/85 via-[#3d295e]/45 to-transparent">
+  <div class="max-w-lg">
+    <div class="inline-block px-3 py-1 rounded-full bg-amber-300 text-purple-950 text-xs font-black tracking-widest mb-3 shadow">
+      ✨ SPOOKY-CUTE FPS ADVENTURE ✨
+    </div>
+    <h1 class="cute-title text-4xl md:text-6xl font-black text-white leading-tight mb-1">GHOST<br>APARTMENT</h1>
+    <div class="text-lg md:text-2xl text-pink-200 font-bold tracking-widest mb-7">｜Q版 幽 靈 公 寓｜</div>
+
+    <div class="flex flex-col gap-3 w-64">
+      <button id="btnStart" class="cute-btn px-6 py-3 text-base font-black tracking-wider">開始探險</button>
+      <button id="btnContinue" class="cute-btn cute-btn-mint px-6 py-2.5 text-base font-black tracking-wider" disabled>繼續遊戲</button>
+      <button id="btnSettings" class="cute-btn cute-btn-blue px-6 py-2.5 text-sm font-bold tracking-wider">遊戲設定</button>
+      <button id="btnControls" class="cute-btn cute-btn-amber px-6 py-2.5 text-sm font-bold tracking-wider">操作說明</button>
+    </div>
+    <div class="mt-6 text-xs text-amber-100 font-semibold">可愛微恐怖風・不嚇人・打開聲音聽啵啵槍聲吧！</div>
+  </div>
+</div>
+
+<!-- 暫停選單 -->
+<div id="pauseMenu" class="hidden fixed inset-0 z-30 bg-[#2b1f45]/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="cute-card rounded-[2rem] p-7 w-full max-w-sm text-center space-y-3">
+    <h2 class="cute-title text-2xl font-black text-white mb-3">休息一下 ☕</h2>
+    <button id="btnResume" class="cute-btn w-full py-2.5 font-black">繼續探險</button>
+    <button id="btnSaveGame" class="cute-btn cute-btn-mint w-full py-2.5 font-black">儲存進度</button>
+    <button id="btnPauseSettings" class="cute-btn cute-btn-blue w-full py-2.5 font-bold">遊戲設定</button>
+    <button id="btnRestart" class="cute-btn cute-btn-amber w-full py-2.5 font-bold">重新開始</button>
+    <button id="btnBackToMenu" class="w-full py-2 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold text-sm mt-1">返回主選單</button>
+  </div>
+</div>
+
+<!-- 背包介面 (Tab) -->
+<div id="inventoryModal" class="hidden fixed inset-0 z-30 bg-[#2b1f45]/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="cute-card rounded-[2rem] p-6 w-full max-w-3xl max-h-[85vh] overflow-y-auto">
+    <div class="flex justify-between items-center border-b-2 border-white/20 pb-3 mb-4">
+      <h2 class="cute-title text-xl font-black text-white">🎒 可愛小背包</h2>
+      <button id="btnCloseInv" class="cute-btn px-4 py-1 text-sm font-bold">關閉 [Tab]</button>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="space-y-3">
+        <div class="bg-purple-950/50 border-2 border-pink-200/40 rounded-2xl p-3.5">
+          <div class="text-xs font-bold text-amber-200 mb-2">🍰 小點心與道具（點擊使用）</div>
+          <div class="flex flex-col gap-2">
+            <button id="btnUseMedkit" class="flex justify-between items-center px-3.5 py-2.5 rounded-2xl bg-pink-500/30 hover:bg-pink-500/50 border-2 border-pink-200/50 text-sm font-bold">
+              <span>💖 愛心補血包 (+50 HP)</span>
+              <span id="invMedkit" class="text-amber-200">x0</span>
+            </button>
+            <button id="btnUseBattery" class="flex justify-between items-center px-3.5 py-2.5 rounded-2xl bg-amber-500/30 hover:bg-amber-500/50 border-2 border-amber-200/50 text-sm font-bold">
+              <span>🔋 星星小電池 (+60% 電量)</span>
+              <span id="invBattery" class="text-amber-200">x0</span>
+            </button>
+          </div>
+        </div>
+        <div class="bg-purple-950/50 border-2 border-sky-200/40 rounded-2xl p-3.5">
+          <div class="text-xs font-bold text-sky-200 mb-2">🔑 關鍵小物</div>
+          <div id="invKeys" class="text-sm text-white/90 space-y-1 font-semibold">還沒撿到鑰匙喔</div>
+        </div>
+      </div>
+      <div class="space-y-3">
+        <div class="bg-purple-950/50 border-2 border-emerald-200/40 rounded-2xl p-3.5">
+          <div class="text-xs font-bold text-emerald-200 mb-2">🧸 我的玩具武器</div>
+          <div id="invWeapons" class="text-sm text-white/90 space-y-1 font-semibold"></div>
+        </div>
+        <div class="bg-purple-950/50 border-2 border-purple-200/40 rounded-2xl p-3.5 max-h-56 overflow-y-auto">
+          <div class="text-xs font-bold text-pink-200 mb-2">📖 可愛日記與秘密線索</div>
+          <div id="invNotes" class="text-xs text-amber-50 space-y-2 leading-relaxed">還沒收集到日記呢</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 設定視窗 -->
+<div id="settingsModal" class="hidden fixed inset-0 z-40 bg-[#2b1f45]/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="cute-card rounded-[2rem] p-6 w-full max-w-md space-y-4">
+    <h2 class="cute-title text-xl font-black text-white border-b-2 border-white/20 pb-2">⚙️ 遊戲設定</h2>
+    <div>
+      <label class="flex justify-between text-sm font-bold text-amber-100 mb-1">
+        <span>主音量</span><span id="volVal">70%</span>
+      </label>
+      <input id="optVolume" type="range" min="0" max="100" value="70" class="w-full accent-pink-400">
+    </div>
+    <div>
+      <label class="flex justify-between text-sm font-bold text-amber-100 mb-1">
+        <span>滑鼠靈敏度</span><span id="sensVal">1.0</span>
+      </label>
+      <input id="optSens" type="range" min="0.3" max="2.5" step="0.1" value="1.0" class="w-full accent-pink-400">
+    </div>
+    <div>
+      <label class="text-sm font-bold text-amber-100 block mb-1">畫質設定</label>
+      <select id="optQuality" class="w-full bg-purple-950 border-2 border-pink-200/50 rounded-xl px-3 py-2 text-sm text-white font-semibold">
+        <option value="high">高畫質（柔美陰影）</option>
+        <option value="medium" selected>標準畫質</option>
+        <option value="low">流暢畫質（效能優先）</option>
+      </select>
+    </div>
+    <button id="btnCloseSettings" class="cute-btn w-full py-2.5 font-black mt-2">好喔，完成！</button>
+  </div>
+</div>
+
+<!-- 操作說明視窗 -->
+<div id="controlsModal" class="hidden fixed inset-0 z-40 bg-[#2b1f45]/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="cute-card rounded-[2rem] p-6 w-full max-w-md space-y-3 text-sm">
+    <h2 class="cute-title text-xl font-black text-white border-b-2 border-white/20 pb-2">🎮 操作說明</h2>
+    <div class="grid grid-cols-2 gap-y-2 text-white font-semibold">
+      <span class="text-amber-200">W / A / S / D</span><span>前後左右散步</span>
+      <span class="text-amber-200">滑鼠移動</span><span>轉動視角（自動鎖定）</span>
+      <span class="text-amber-200">滑鼠左鍵</span><span>發射泡泡 / 星星！</span>
+      <span class="text-amber-200">滑鼠右鍵</span><span>拉近瞄準</span>
+      <span class="text-amber-200">R</span><span>補充泡泡彈藥</span>
+      <span class="text-amber-200">Shift</span><span>快樂奔跑（耗體力）</span>
+      <span class="text-amber-200">Space</span><span>跳高高</span>
+      <span class="text-amber-200">E</span><span>互動 / 開門 / 撿寶</span>
+      <span class="text-amber-200">F</span><span>開關暖黃小夜燈</span>
+      <span class="text-amber-200">1 / 2 / 3 / 4</span><span>切換玩具槍</span>
+      <span class="text-amber-200">Tab</span><span>打開可愛背包</span>
+      <span class="text-amber-200">ESC</span><span>休息暫停</span>
+    </div>
+    <button id="btnCloseControls" class="cute-btn cute-btn-mint w-full py-2.5 font-black mt-3">我知道啦！</button>
+  </div>
+</div>
+
+<!-- 結局畫面 -->
+<div id="endingModal" class="hidden fixed inset-0 z-50 bg-[#2b1f45]/92 flex items-center justify-center p-6">
+  <div class="cute-card max-w-xl w-full text-center space-y-5 p-8 rounded-[2.5rem]">
+    <div id="endingTag" class="inline-block px-4 py-1 rounded-full bg-amber-300 text-purple-950 text-xs tracking-widest font-black">ENDING</div>
+    <h2 id="endingTitle" class="cute-title text-3xl md:text-4xl font-black text-white">GOOD ENDING</h2>
+    <p id="endingDesc" class="text-sm md:text-base text-amber-50 leading-relaxed whitespace-pre-line font-semibold"></p>
+    <div id="endingStats" class="text-xs text-pink-100 bg-purple-950/60 p-3 rounded-2xl font-bold border border-white/20"></div>
+    <div class="flex justify-center gap-3 pt-2">
+      <button id="btnEndingRestart" class="cute-btn px-6 py-2.5 font-black">再玩一次</button>
+      <button id="btnEndingMenu" class="cute-btn cute-btn-blue px-6 py-2.5 font-black">返回主選單</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ==================== 遊戲設定與全域狀態 ====================
+  const SAVE_KEY = 'ghost_apartment_cute_v1';
+
+  const settings = {
+    volume: 0.7,
+    sensitivity: 1.0,
+    quality: 'medium'
+  };
+
+  // 四把 Q 版玩具風武器定義
+  const WEAPON_DEFS = {
+    1: { id: 1, name: '馬卡龍玩具手槍', damage: 24, magSize: 12, fireRate: 0.25, reloadTime: 1.0, spread: 0.015, pellets: 1, range: 45, recoil: 0.028, color: 0x7dd3fc, type: 'pistol' },
+    2: { id: 2, name: '粉紅彩虹霰彈槍', damage: 18, magSize: 6, fireRate: 0.68, reloadTime: 1.45, spread: 0.09, pellets: 6, range: 22, recoil: 0.075, color: 0xf472b6, type: 'shotgun' },
+    3: { id: 3, name: '薄荷泡泡衝鋒槍', damage: 14, magSize: 30, fireRate: 0.09, reloadTime: 1.25, spread: 0.032, pellets: 1, range: 38, recoil: 0.016, color: 0x6ee7b7, type: 'smg' },
+    4: { id: 4, name: '愛心驅魔光槍', damage: 72, magSize: 8, fireRate: 0.5, reloadTime: 1.35, spread: 0.008, pellets: 1, range: 50, recoil: 0.038, color: 0xfde047, type: 'exorcist', bonusGhost: 2.0 }
+  };
+
+  const gameState = {
+    mode: 'menu', // menu, playing, paused, inventory, ending
+    floor: '1F',
+    chapter: 1,
+    hp: 100,
+    maxHp: 100,
+    sp: 100,
+    battery: 100,
+    flashlightOn: true,
+    isAiming: false,
+    isReloading: false,
+    reloadTimer: 0,
+    fireCooldown: 0,
+    currentWeapon: 0,
+    ownedWeapons: { 1: false, 2: false, 3: false, 4: false },
+    mag: { 1: 12, 2: 6, 3: 30, 4: 8 },
+    reserve: { 1: 36, 2: 12, 3: 60, 4: 16 },
+    medkits: 1,
+    batteries: 1,
+    hasOfficeKey: false,
+    hasBasementCode: false,
+    hasExorcistRelic: false,
+    hasEscapePermit: false,
+    diaries: [],
+    hiddenClues: [],
+    bossDefeated: false,
+    bossActive: false,
+    escapeActive: false,
+    escapeTime: 90,
+    kills: 0,
+    stepTimer: 0,
+    headBobTime: 0
+  };
+
+  const FLOOR_LABELS = {
+    '1F': '1F 溫馨大廳',
+    '2F': '2F 糖果房間',
+    '3F': '3F 繪本長廊',
+    'B1': 'B1 派對地下室'
+  };
+
+  // ==================== Web Audio API 輕快玩具音效 ====================
+  class CuteSoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = settings.volume;
+      this.masterGain.connect(this.ctx.destination);
+    }
+
+    setVolume(v) {
+      settings.volume = v;
+      if (this.masterGain) this.masterGain.gain.value = v;
+    }
+
+    // 輕快「啵啵 / 啾啾」玩具槍聲
+    playShoot(type) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+
+      if (type === 'pistol') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(280, now + 0.11);
+        g.gain.setValueAtTime(0.28, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      } else if (type === 'shotgun') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.19);
+        g.gain.setValueAtTime(0.36, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+      } else if (type === 'smg') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(780 + Math.random() * 140, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.065);
+        g.gain.setValueAtTime(0.18, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      } else {
+        // 愛心驅魔光槍：閃亮雙音
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(1560, now + 0.16);
+        g.gain.setValueAtTime(0.26, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      }
+      osc.connect(g); g.connect(this.masterGain);
+      osc.start(now); osc.stop(now + 0.24);
+    }
+
+    playReload() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      [440, 554, 659].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.07);
+        g.gain.setValueAtTime(0.14, now + i * 0.07);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.09);
+        osc.connect(g); g.connect(this.masterGain);
+        osc.start(now + i * 0.07); osc.stop(now + i * 0.07 + 0.1);
+      });
+    }
+
+    playStep(isRun) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isRun ? 240 : 180, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.06);
+      g.gain.setValueAtTime(isRun ? 0.12 : 0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(g); g.connect(this.masterGain);
+      osc.start(now); osc.stop(now + 0.08);
+    }
+
+    playPickup() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      [523, 659, 784, 1046].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.05);
+        g.gain.setValueAtTime(0.18, now + i * 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.16);
+        osc.connect(g); g.connect(this.masterGain);
+        osc.start(now + i * 0.05); osc.stop(now + i * 0.05 + 0.18);
+      });
+    }
+
+    playPop() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.09);
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(g); g.connect(this.masterGain);
+      osc.start(now); osc.stop(now + 0.12);
+    }
+
+    playHurt() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(300, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(g); g.connect(this.masterGain);
+      osc.start(now); osc.stop(now + 0.16);
+    }
+
+    playDoor() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(360, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(g); g.connect(this.masterGain);
+      osc.start(now); osc.stop(now + 0.16);
+    }
+  }
+  const sfx = new CuteSoundEngine();
+
+  // ==================== CanvasTexture 繪製可愛條紋壁紙、木地板與門牌 ====================
+  function makeStripedWallTexture(c1 = '#6b538c', c2 = '#7e65a3', trim = '#f5d0a9') {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    for (let x = 0; x < 256; x += 32) {
+      ctx.fillStyle = (x / 32) % 2 === 0 ? c1 : c2;
+      ctx.fillRect(x, 0, 32, 256);
+    }
+    // 可愛小點點裝飾
+    ctx.fillStyle = 'rgba(255, 250, 235, 0.18)';
+    for (let x = 16; x < 256; x += 64) {
+      for (let y = 32; y < 220; y += 64) {
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // 奶油色溫馨踢腳線與腰線
+    ctx.fillStyle = trim;
+    ctx.fillRect(0, 224, 256, 32);
+    ctx.fillRect(0, 150, 256, 8);
+    ctx.fillStyle = 'rgba(91, 60, 136, 0.25)';
+    ctx.fillRect(0, 220, 256, 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function makeWoodFloorTexture(base = '#c49a74', stripe = '#b0835c', hasStars = false) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 256, 256);
+    // 溫暖木紋拼接
+    ctx.fillStyle = stripe;
+    for (let y = 0; y < 256; y += 32) {
+      ctx.fillRect(0, y, 256, 4);
+      const offset = (y / 32) % 2 === 0 ? 0 : 64;
+      for (let x = offset; x < 256; x += 128) {
+        ctx.fillRect(x, y, 4, 32);
+      }
+    }
+    if (hasStars) {
+      ctx.fillStyle = 'rgba(255, 240, 160, 0.45)';
+      const drawStar = (cx, cy, r) => {
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+          const x = cx + Math.cos(a) * r;
+          const y = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.fill();
+      };
+      drawStar(64, 64, 16);
+      drawStar(192, 192, 14);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 6);
+    return tex;
+  }
+
+  function makeLabelTexture(text, bg = '#fff7ed', fg = '#5b3c88', border = '#f472b6') {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 240, 112);
+    ctx.fillStyle = fg;
+    ctx.font = 'bold 34px "Zen Maru Gothic", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 66);
+    return new THREE.CanvasTexture(c);
+  }
+
+  // ==================== Three.js 場景初始化（明亮溫馨靛紫風） ====================
+  const canvas = document.getElementById('gameCanvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x3a2b56);
+  scene.fog = new THREE.FogExp2(0x3a2b56, 0.038);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 100);
+  scene.add(camera);
+
+  // 溫馨半球環境光（讓場景整體明亮不壓抑）
+  const hemiLight = new THREE.HemisphereLight(0xfff1f2, 0x6d5691, 1.05);
+  scene.add(hemiLight);
+
+  // 暖黃色柔光手電筒
+  const flashlight = new THREE.SpotLight(0xffe9b3, 1.8, 28, Math.PI / 4.2, 0.65, 1.1);
+  flashlight.position.set(0.18, -0.15, 0);
+  const flashTarget = new THREE.Object3D();
+  flashTarget.position.set(0, -0.1, -6);
+  camera.add(flashlight);
+  camera.add(flashTarget);
+  flashlight.target = flashTarget;
+
+  // 第一人稱玩具武器群組
+  const weaponGroup = new THREE.Group();
+  weaponGroup.position.set(0.28, -0.26, -0.46);
+  camera.add(weaponGroup);
+
+  const muzzleLight = new THREE.PointLight(0xfde047, 0, 8);
+  muzzleLight.position.set(0, 0.05, -0.55);
+  weaponGroup.add(muzzleLight);
+
+  let weaponMesh = null;
+  function buildWeaponModel(id) {
+    if (weaponMesh) weaponGroup.remove(weaponMesh);
+    weaponMesh = new THREE.Group();
+    if (!id) return;
+
+    const white = new THREE.MeshStandardMaterial({ color: 0xfff8f0, roughness: 0.4 });
+    const blue  = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.35 });
+    const pink  = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35 });
+    const mint  = new THREE.MeshStandardMaterial({ color: 0x6ee7b7, roughness: 0.35 });
+    const gold  = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.45, roughness: 0.3 });
+
+    if (id === 1) { // 馬卡龍藍色玩具手槍
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.28), blue);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.07, 12), white);
+      tip.rotation.x = Math.PI / 2; tip.position.set(0, 0.01, -0.16);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.075), white);
+      handle.position.set(0, -0.09, 0.06); handle.rotation.x = 0.22;
+      weaponMesh.add(body, tip, handle);
+    } else if (id === 2) { // 粉紅彩虹霰彈槍
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.56, 12), pink);
+      barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.03, -0.12);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.012, 8, 16), gold);
+      ring.position.set(0, 0.03, -0.34);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.34), white);
+      stock.position.set(0, -0.03, 0.09);
+      weaponMesh.add(barrel, ring, stock);
+    } else if (id === 3) { // 薄荷綠泡泡衝鋒槍
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.38), mint);
+      const tank = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), blue);
+      tank.position.set(0, 0.09, -0.04);
+      const mag = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 10), white);
+      mag.position.set(0, -0.12, -0.05);
+      weaponMesh.add(body, tank, mag);
+    } else if (id === 4) { // 金黃愛心驅魔光槍
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.42), gold);
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), pink);
+      core.position.set(0, 0.09, -0.08);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), white);
+      tip.position.set(0, 0.01, -0.24);
+      weaponMesh.add(body, core, tip);
+    }
+    weaponGroup.add(weaponMesh);
+  }
+
+  // 共用可愛材質
+  const wall1FMat = new THREE.MeshStandardMaterial({ map: makeStripedWallTexture('#7c649e', '#8e76b0', '#fce7f3'), roughness: 0.85 });
+  const wall2FMat = new THREE.MeshStandardMaterial({ map: makeStripedWallTexture('#f0a6ca', '#f4b8d5', '#fff7ed'), roughness: 0.85 });
+  const wall3FMat = new THREE.MeshStandardMaterial({ map: makeStripedWallTexture('#6cb2a8', '#7dc4ba', '#fef3c7'), roughness: 0.85 });
+  const wallB1Mat = new THREE.MeshStandardMaterial({ map: makeStripedWallTexture('#6366a8', '#7679bd', '#fde68a'), roughness: 0.85 });
+
+  const floorWoodMat = new THREE.MeshStandardMaterial({ map: makeWoodFloorTexture('#c49a74', '#b0835c', false), roughness: 0.72 });
+  const floorStarMat = new THREE.MeshStandardMaterial({ map: makeWoodFloorTexture('#b98cc9', '#9f70b0', true), roughness: 0.7 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.95 });
+
+  // ==================== 樓層容器 ====================
+  let floorGroup = new THREE.Group();
+  scene.add(floorGroup);
+
+  let colliders = [];
+  let interactables = [];
+  let enemies = [];
+  let bubbles = []; // BOSS 發射的彩色泡泡球
+  let particles = [];
+
+  const FLOOR_LIMIT = 14.5;
+  const WALL_H = 3.8;
+
+  function addBox(x, y, z, w, h, d, mat, isCollider = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    floorGroup.add(mesh);
+    if (isCollider) {
+      colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    }
+    return mesh;
+  }
+
+  // 溫暖不閃爍的小夜燈
+  function addCeilingLight(x, z, color = 0xfff3c4, intensity = 1.15) {
+    const shade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.6, 0.25, 12),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    shade.position.set(x, WALL_H - 0.14, z);
+    floorGroup.add(shade);
+
+    const light = new THREE.PointLight(color, intensity, 20, 1.4);
+    light.position.set(x, WALL_H - 0.5, z);
+    floorGroup.add(light);
+    return light;
+  }
+
+  function addInteractable(x, y, z, color, label, type, id, geomType = 'box') {
+    let geo;
+    if (geomType === 'orb') geo = new THREE.OctahedronGeometry(0.3, 0);
+    else if (geomType === 'door') geo = new THREE.BoxGeometry(2.0, 2.8, 0.22);
+    else if (geomType === 'paper') geo = new THREE.BoxGeometry(0.5, 0.08, 0.65);
+    else geo = new THREE.BoxGeometry(0.46, 0.36, 0.46);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: geomType === 'door' ? 0.18 : 0.45,
+      roughness: 0.35
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    floorGroup.add(mesh);
+
+    const item = { mesh, label, type, id, geomType, baseY: y };
+    interactables.push(item);
+    return item;
+  }
+
+  function addSign(x, y, z, rotY, text, bg = '#fff7ed', fg = '#5b3c88') {
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.85),
+      new THREE.MeshBasicMaterial({ map: makeLabelTexture(text, bg, fg), side: THREE.DoubleSide })
+    );
+    sign.position.set(x, y, z);
+    sign.rotation.y = rotY;
+    floorGroup.add(sign);
+  }
+
+  // ==================== 四種超可愛 Q 版 3D 敵人 ====================
+  function createEnemyMesh(type) {
+    const g = new THREE.Group();
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1f172a });
+    const blushMat = new THREE.MeshBasicMaterial({ color: 0xffa6c9 });
+
+    const addCuteFace = (parent, y, z, eyeDist = 0.16, eyeR = 0.055) => {
+      const eL = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 10, 10), eyeMat);
+      eL.position.set(-eyeDist, y, z);
+      const eR = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 10, 10), eyeMat);
+      eR.position.set(eyeDist, y, z);
+      const bL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), blushMat);
+      bL.scale.set(1.3, 0.7, 0.4); bL.position.set(-eyeDist - 0.1, y - 0.1, z - 0.02);
+      const bR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), blushMat);
+      bR.scale.set(1.3, 0.7, 0.4); bR.position.set(eyeDist + 0.1, y - 0.1, z - 0.02);
+      parent.add(eL, eR, bL, bR);
+    };
+
+    if (type === 'ghost') {
+      // 圓滾滾白色棉花糖幽靈
+      const mat = new THREE.MeshStandardMaterial({ color: 0xfffdf9, roughness: 0.55 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 16), mat);
+      body.position.y = 1.25;
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.65, 16), mat);
+      skirt.position.y = 0.88;
+      // 波浪下擺小圓球
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), mat);
+        puff.position.set(Math.cos(a) * 0.48, 0.55, Math.sin(a) * 0.48);
+        g.add(puff);
+      }
+      g.add(body, skirt);
+      addCuteFace(g, 1.32, 0.51, 0.18, 0.06);
+    } else if (type === 'crawler') {
+      // 蹦跳幽靈妹（淡紫色 + 紅色蝴蝶結）
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd8b4fe, roughness: 0.55 });
+      const bowMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 14), mat);
+      body.position.y = 0.75;
+      // 可愛紅色蝴蝶結
+      const bowL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), bowMat);
+      bowL.scale.set(1.3, 0.8, 0.6); bowL.position.set(-0.15, 1.22, 0.05);
+      const bowR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), bowMat);
+      bowR.scale.set(1.3, 0.8, 0.6); bowR.position.set(0.15, 1.22, 0.05);
+      const bowC = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), bowMat);
+      bowC.position.set(0, 1.22, 0.08);
+      g.add(body, bowL, bowR, bowC);
+      addCuteFace(g, 0.82, 0.42, 0.15, 0.055);
+    } else if (type === 'faceless') {
+      // 大禮帽胖布偶（深藍紫 + 高禮帽 + 小領結）
+      const plush = new THREE.MeshStandardMaterial({ color: 0x4c4f91, roughness: 0.75 });
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0x2e2a54, roughness: 0.6 });
+      const bowMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 16), plush);
+      body.scale.set(1, 1.15, 0.9); body.position.y = 1.05;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.54, 16, 16), plush);
+      head.position.y = 2.05;
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.08, 16), hatMat);
+      brim.position.y = 2.52;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.55, 16), hatMat);
+      top.position.y = 2.82;
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.12), bowMat);
+      tie.position.set(0, 1.62, 0.58);
+      g.add(body, head, brim, top, tie);
+      addCuteFace(g, 2.08, 0.48, 0.18, 0.06);
+    } else if (type === 'boss') {
+      // 可愛幽靈王 BOSS（金色小皇冠 + 管理員帽子）
+      const royal = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.45 });
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.35 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1.15, 18, 18), royal);
+      body.position.y = 1.55;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.42, 0.48, 8), crownMat);
+      crown.position.y = 2.82;
+      const gem = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: 0xf472b6 }));
+      gem.position.set(0, 2.82, 0.48);
+      const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.25, 0.8, 16), new THREE.MeshStandardMaterial({ color: 0x7c3aed }));
+      cape.position.y = 0.85;
+      g.add(body, crown, gem, cape);
+      addCuteFace(g, 1.72, 1.04, 0.34, 0.12);
+    }
+    return g;
+  }
+
+  function spawnEnemy(type, x, z) {
+    const mesh = createEnemyMesh(type);
+    mesh.position.set(x, 0, z);
+    floorGroup.add(mesh);
+
+    const cfg = {
+      ghost:    { hp: 60,  speed: 2.2, dmg: 8,  range: 1.65, detect: 13 },
+      crawler:  { hp: 50,  speed: 3.6, dmg: 10, range: 1.5,  detect: 14 },
+      faceless: { hp: 150, speed: 2.6, dmg: 15, range: 1.9,  detect: 15 },
+      boss:     { hp: 450, speed: 2.4, dmg: 18, range: 2.7,  detect: 24 }
+    }[type];
+
+    const enemy = {
+      type, mesh, hp: cfg.hp, maxHp: cfg.hp,
+      speed: cfg.speed, dmg: cfg.dmg, range: cfg.range, detect: cfg.detect,
+      state: 'patrol', attackCd: 0, bubbleCd: 3.8, summonCd: 12, hitFlash: 0,
+      originX: x, originZ: z, patrolAngle: Math.random() * Math.PI * 2,
+      hopPhase: Math.random() * Math.PI * 2, dead: false
+    };
+    enemies.push(enemy);
+    return enemy;
+  }
+
+  // 可愛彩色泡泡爆炸粒子
+  function spawnBubbleBurst(pos, color = 0xfde047, count = 7) {
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11 + Math.random() * 0.08, 8, 8),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      m.position.copy(pos);
+      scene.add(m);
+      particles.push({
+        mesh: m,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 4.2, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 4.2),
+        life: 0.45
+      });
+    }
+  }
+
+  // ==================== 建構四個溫馨樓層 ====================
+  function clearFloor() {
+    scene.remove(floorGroup);
+    floorGroup = new THREE.Group();
+    scene.add(floorGroup);
+    colliders = [];
+    interactables = [];
+    enemies = [];
+    bubbles = [];
+  }
+
+  function buildOuterShell(floorM, wMat) {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), floorM);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    floorGroup.add(floor);
+
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), ceilMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = WALL_H;
+    floorGroup.add(ceil);
+
+    addBox(0, WALL_H / 2, -15, 30, WALL_H, 0.6, wMat);
+    addBox(0, WALL_H / 2, 15, 30, WALL_H, 0.6, wMat);
+    addBox(-15, WALL_H / 2, 0, 0.6, WALL_H, 30, wMat);
+    addBox(15, WALL_H / 2, 0, 0.6, WALL_H, 30, wMat);
+  }
+
+  const player = { x: 0, y: 1.7, z: 10, vy: 0, onGround: true, yaw: 0, pitch: 0 };
+
+  function buildFloor(floorId, spawnPos) {
+    clearFloor();
+    gameState.floor = floorId;
+    gameState.bossActive = false;
+    document.getElementById('bossBarWrap').classList.add('hidden');
+
+    if (floorId === '1F') {
+      scene.background = new THREE.Color(0x473566);
+      scene.fog = new THREE.FogExp2(0x473566, 0.032);
+      buildOuterShell(floorWoodMat, wall1FMat);
+      addCeilingLight(0, 8, 0xfff3c4, 1.2);
+      addCeilingLight(0, -4, 0xfce7f3, 1.1);
+      addCeilingLight(-9, -6, 0xd1fae5, 1.0);
+      addCeilingLight(9, 2, 0xfde68a, 1.0);
+
+      addBox(-5, WALL_H / 2, 2, 0.6, WALL_H, 10, wall1FMat);
+      addBox(5, WALL_H / 2, -2, 0.6, WALL_H, 10, wall1FMat);
+      addSign(-10, 2.8, -14.6, 0, '管理室');
+      addSign(0, 2.8, -14.6, 0, '往 2F 糖果房');
+      addSign(10, 2.8, -14.6, 0, '往 B1 地下室');
+
+      if (!gameState.hasOfficeKey) addInteractable(-9, 0.7, 4, 0xfbbf24, '管理室小鑰匙', 'key', 'office_key', 'orb');
+      if (!gameState.ownedWeapons[1]) addInteractable(-10, 0.85, -10, 0x7dd3fc, '馬卡龍玩具手槍', 'weapon', 1, 'box');
+      addInteractable(9, 0.65, 9, 0x6ee7b7, '泡泡彈藥 (+18)', 'ammo', 1, 'box');
+      addInteractable(10, 0.65, -4, 0xf472b6, '愛心補血包', 'medkit', 'm1', 'box');
+
+      addInteractable(0, 1.4, -14.4, 0xf9a8d4, '前往 2F 糖果房間', 'door', 'to_2F', 'door');
+      addInteractable(10, 1.4, -14.4, 0xa78bfa, '前往 B1 派對地下室（需密碼）', 'door', 'to_B1', 'door');
+
+      if (!gameState.hiddenClues.includes('clue1')) {
+        addInteractable(-11.5, 0.7, 11.5, 0xc084fc, '可愛住戶名冊（隱藏線索）', 'clue', 'clue1', 'paper');
+      }
+      player.x = spawnPos ? spawnPos.x : 0; player.z = spawnPos ? spawnPos.z : 11.5;
+    }
+    else if (floorId === '2F') {
+      scene.background = new THREE.Color(0x52365d);
+      scene.fog = new THREE.FogExp2(0x52365d, 0.036);
+      buildOuterShell(floorStarMat, wall2FMat);
+      addCeilingLight(0, 6, 0xfce7f3, 1.15);
+      addCeilingLight(-8, -4, 0xfef3c7, 1.1);
+      addCeilingLight(8, -5, 0xe0f2fe, 1.1);
+
+      addBox(-4, WALL_H / 2, 0, 0.5, WALL_H, 12, wall2FMat);
+      addBox(4, WALL_H / 2, -2, 0.5, WALL_H, 14, wall2FMat);
+      addSign(0, 2.8, 14.6, Math.PI, '返回 1F');
+      addSign(0, 2.8, -14.6, 0, '往 3F 繪本長廊');
+
+      if (!gameState.diaries.includes('d1')) addInteractable(-10, 0.75, 6, 0xf472b6, '可愛日記 (1/3)', 'diary', 'd1', 'paper');
+      if (!gameState.diaries.includes('d2')) addInteractable(-10, 0.75, -6, 0xf472b6, '可愛日記 (2/3)', 'diary', 'd2', 'paper');
+      if (!gameState.diaries.includes('d3')) addInteractable(10, 0.75, -9, 0xf472b6, '可愛日記 (3/3)', 'diary', 'd3', 'paper');
+
+      if (!gameState.ownedWeapons[2]) addInteractable(10, 0.85, 6, 0xf472b6, '粉紅彩虹霰彈槍', 'weapon', 2, 'box');
+      if (!gameState.ownedWeapons[3]) addInteractable(-1.5, 0.85, -10, 0x6ee7b7, '薄荷泡泡衝鋒槍', 'weapon', 3, 'box');
+      addInteractable(9, 0.65, 1, 0xfde047, '星星小電池', 'battery', 'b2', 'box');
+      addInteractable(-9, 0.65, 11, 0xf9a8d4, '彩虹霰彈 (+8)', 'ammo', 2, 'box');
+
+      addInteractable(0, 1.4, 14.4, 0xc4b5fd, '返回 1F 溫馨大廳', 'door', 'to_1F', 'door');
+      addInteractable(0, 1.4, -14.4, 0x6ee7b7, '前往 3F 繪本長廊', 'door', 'to_3F', 'door');
+
+      spawnEnemy('ghost', -9, -1);
+      spawnEnemy('ghost', 8, -2);
+      spawnEnemy('crawler', 0, -6);
+
+      player.x = spawnPos ? spawnPos.x : 0; player.z = spawnPos ? spawnPos.z : 11.5;
+    }
+    else if (floorId === '3F') {
+      scene.background = new THREE.Color(0x2f4d52);
+      scene.fog = new THREE.FogExp2(0x2f4d52, 0.036);
+      buildOuterShell(floorWoodMat, wall3FMat);
+      addCeilingLight(0, 8, 0xccfbf1, 1.15);
+      addCeilingLight(0, -2, 0xfef3c7, 1.15);
+      addCeilingLight(0, -10, 0xfce7f3, 1.15);
+
+      addBox(-3.8, WALL_H / 2, 0, 0.6, WALL_H, 22, wall3FMat);
+      addBox(3.8, WALL_H / 2, 0, 0.6, WALL_H, 22, wall3FMat);
+      addSign(0, 2.8, 14.6, Math.PI, '返回 2F');
+      addSign(0, 2.8, -14.6, 0, '304 畫室');
+
+      if (!gameState.hasBasementCode) addInteractable(0, 0.75, -12, 0x38bdf8, '地下室密碼紙條 (7419)', 'code', 'basement_code', 'paper');
+      if (!gameState.hiddenClues.includes('clue2')) addInteractable(-1.8, 0.75, -8, 0xc084fc, '可愛合照（隱藏線索）', 'clue', 'clue2', 'paper');
+      addInteractable(1.8, 0.65, 4, 0xf472b6, '愛心補血包', 'medkit', 'm3', 'box');
+      addInteractable(-1.8, 0.65, 2, 0x6ee7b7, '泡泡彈藥 (+30)', 'ammo', 3, 'box');
+      addInteractable(0, 1.4, 14.4, 0xf9a8d4, '返回 2F 糖果房間', 'door', 'to_2F', 'door');
+
+      spawnEnemy('crawler', 0, 2);
+      spawnEnemy('faceless', 0, -9);
+
+      player.x = spawnPos ? spawnPos.x : 0; player.z = spawnPos ? spawnPos.z : 11.5;
+    }
+    else if (floorId === 'B1') {
+      scene.background = new THREE.Color(0x362f63);
+      scene.fog = new THREE.FogExp2(0x362f63, 0.03);
+      buildOuterShell(floorStarMat, wallB1Mat);
+      addCeilingLight(0, 8, 0xfef08a, 1.25);
+      addCeilingLight(-8, -6, 0xbae6fd, 1.2);
+      addCeilingLight(8, -6, 0xfbcfe8, 1.2);
+
+      addBox(-6, WALL_H / 2, 4, 1.2, WALL_H, 1.2, wallB1Mat);
+      addBox(6, WALL_H / 2, 4, 1.2, WALL_H, 1.2, wallB1Mat);
+      addBox(-6, WALL_H / 2, -6, 1.2, WALL_H, 1.2, wallB1Mat);
+      addBox(6, WALL_H / 2, -6, 1.2, WALL_H, 1.2, wallB1Mat);
+
+      addSign(0, 2.8, 14.6, Math.PI, '返回 1F');
+      addSign(0, 2.8, -14.6, 0, '✨ 逃生大門 ✨', '#d1fae5', '#065f46');
+
+      if (!gameState.ownedWeapons[4]) addInteractable(-9, 0.9, 9, 0xfde047, '愛心驅魔光槍', 'weapon', 4, 'orb');
+      if (!gameState.hasExorcistRelic) addInteractable(9, 0.9, 9, 0xf472b6, '閃亮幸運護符', 'relic', 'relic1', 'orb');
+      addInteractable(-11, 0.65, 0, 0xf472b6, '愛心補血包', 'medkit', 'mb1', 'box');
+      addInteractable(11, 0.65, 0, 0xfde047, '驅魔星光電池 (+12)', 'ammo', 4, 'box');
+
+      addInteractable(0, 1.4, 14.4, 0xc4b5fd, '返回 1F 溫馨大廳', 'door', 'to_1F', 'door');
+      addInteractable(0, 1.4, -14.4, 0x34d399, '啟動逃生大門！', 'door', 'escape_exit', 'door');
+
+      if (!gameState.bossDefeated) {
+        spawnEnemy('boss', 0, -6);
+        gameState.bossActive = true;
+        document.getElementById('bossBarWrap').classList.remove('hidden');
+        showToast('👑 可愛幽靈王出現了！用泡泡和星光打敗它吧！');
+      }
+      player.x = spawnPos ? spawnPos.x : 0; player.z = spawnPos ? spawnPos.z : 11.5;
+    }
+
+    updateHUD();
+  }
+
+  // 主選單可愛 3D 背景
+  function buildMenuBackdrop() {
+    clearFloor();
+    scene.background = new THREE.Color(0x473566);
+    scene.fog = new THREE.FogExp2(0x473566, 0.04);
+    buildOuterShell(floorStarMat, wall1FMat);
+    addBox(-3.5, WALL_H / 2, 0, 0.6, WALL_H, 24, wall2FMat);
+    addBox(3.5, WALL_H / 2, 0, 0.6, WALL_H, 24, wall2FMat);
+    addCeilingLight(0, 4, 0xfff3c4, 1.3);
+    addCeilingLight(0, -6, 0xfce7f3, 1.2);
+    const g1 = createEnemyMesh('ghost'); g1.position.set(-1.3, 0.2, -5); floorGroup.add(g1);
+    const g2 = createEnemyMesh('crawler'); g2.position.set(1.4, 0.1, -6.5); floorGroup.add(g2);
+    const king = createEnemyMesh('boss'); king.position.set(0, 0.2, -10.5); floorGroup.add(king);
+    camera.position.set(0, 1.75, 9);
+    camera.rotation.set(0, 0, 0);
+  }
+
+  // ==================== UI 更新 ====================
+  let toastTimeout = null;
+  function showToast(msg, dur = 3200) {
+    const el = document.getElementById('toastMsg');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => el.classList.add('hidden'), dur);
+  }
+
+  function updateObjective() {
+    let ch = '第一章：可愛探險';
+    let obj = '探索一樓，找到管理室小鑰匙與玩具手槍！';
+    if (!gameState.hasOfficeKey || !gameState.ownedWeapons[1]) {
+      gameState.chapter = 1;
+    } else if (gameState.diaries.length < 3) {
+      gameState.chapter = 2;
+      ch = '第二章：糖果房間';
+      obj = `前往二樓收集 3 本可愛日記 (${gameState.diaries.length}/3)`;
+    } else if (!gameState.hasBasementCode) {
+      gameState.chapter = 3;
+      ch = '第三章：繪本長廊';
+      obj = '前往三樓找地下室密碼紙條，和胖布偶玩捉迷藏！';
+    } else if (!gameState.bossDefeated) {
+      gameState.chapter = 4;
+      ch = '第四章：派對地下室';
+      obj = '前往 B1 地下室，用愛心光槍打敗可愛幽靈王！';
+    } else {
+      gameState.chapter = 5;
+      ch = '第五章：逃生派對';
+      obj = '快去 B1 啟動逃生大門，在倒數內逃出去吧！';
+    }
+    document.getElementById('hudChapter').textContent = ch;
+    document.getElementById('hudObjective').textContent = obj;
+    document.getElementById('hudSubProgress').textContent =
+      `可愛日記：${gameState.diaries.length}/3 ｜ 隱藏線索：${gameState.hiddenClues.length}/2`;
+  }
+
+  function updateHUD() {
+    document.getElementById('hudFloor').textContent = FLOOR_LABELS[gameState.floor] || gameState.floor;
+    document.getElementById('hpText').textContent = `${Math.ceil(gameState.hp)} / ${gameState.maxHp}`;
+    document.getElementById('hpBar').style.width = `${Math.max(0, (gameState.hp / gameState.maxHp) * 100)}%`;
+    document.getElementById('spText').textContent = `${Math.ceil(gameState.sp)}%`;
+    document.getElementById('spBar').style.width = `${Math.max(0, gameState.sp)}%`;
+    document.getElementById('batText').textContent = `${Math.ceil(gameState.battery)}%`;
+    document.getElementById('batBar').style.width = `${Math.max(0, gameState.battery)}%`;
+
+    const status = gameState.hp < 30 ? '快吃點心補血！🍰' : (gameState.hp < 65 ? '有點累累的～' : '元氣滿滿 ✨');
+    document.getElementById('statusBadge').textContent = `狀態：${status}`;
+
+    const cw = gameState.currentWeapon;
+    if (cw && WEAPON_DEFS[cw]) {
+      document.getElementById('weaponName').textContent = WEAPON_DEFS[cw].name;
+      document.getElementById('ammoMag').textContent = gameState.mag[cw];
+      document.getElementById('ammoRes').textContent = gameState.reserve[cw];
+    } else {
+      document.getElementById('weaponName').textContent = '還沒拿玩具槍喔';
+      document.getElementById('ammoMag').textContent = '--';
+      document.getElementById('ammoRes').textContent = '--';
+    }
+    document.getElementById('reloadState').textContent = gameState.isReloading ? '補充泡泡中...' : '';
+
+    for (let i = 1; i <= 4; i++) {
+      const slot = document.getElementById(`wSlot${i}`);
+      if (i === cw) slot.className = 'px-2 py-0.5 rounded-full bg-pink-400 border-2 border-white text-white font-black';
+      else if (gameState.ownedWeapons[i]) slot.className = 'px-2 py-0.5 rounded-full bg-purple-800 border border-pink-200/70 text-amber-100';
+      else slot.className = 'px-2 py-0.5 rounded-full bg-purple-950/60 border border-white/25 text-white/40';
+    }
+
+    if (gameState.escapeActive) {
+      document.getElementById('escapeTimerBox').classList.remove('hidden');
+      const sec = Math.max(0, Math.ceil(gameState.escapeTime));
+      document.getElementById('escapeTimer').textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    } else {
+      document.getElementById('escapeTimerBox').classList.add('hidden');
+    }
+
+    updateObjective();
+  }
+
+  function updateInventoryUI() {
+    document.getElementById('invMedkit').textContent = `x${gameState.medkits}`;
+    document.getElementById('invBattery').textContent = `x${gameState.batteries}`;
+
+    const keys = [];
+    if (gameState.hasOfficeKey) keys.push('• 🔑 管理室小鑰匙');
+    if (gameState.hasBasementCode) keys.push('• 🔢 地下室密碼 (7419)');
+    if (gameState.hasExorcistRelic) keys.push('• ✨ 閃亮幸運護符');
+    document.getElementById('invKeys').innerHTML = keys.length ? keys.join('<br>') : '還沒撿到鑰匙喔';
+
+    const wList = [];
+    for (let i = 1; i <= 4; i++) {
+      if (gameState.ownedWeapons[i]) {
+        wList.push(`<div>• ${WEAPON_DEFS[i].name}：<span class="text-amber-200">${gameState.mag[i]} / ${gameState.reserve[i]}</span></div>`);
+      }
+    }
+    document.getElementById('invWeapons').innerHTML = wList.length ? wList.join('') : '還沒拿到玩具武器';
+
+    const notesText = {
+      d1: '【可愛日記 1】202 房：晚上聽到啵啵啵的聲音，原來是棉花糖小幽靈在走廊開睡衣派對！',
+      d2: '【可愛日記 2】205 房：蝴蝶結幽靈妹超喜歡吃草莓蛋糕，跑起來蹦蹦跳跳的好可愛。',
+      d3: '【可愛日記 3】208 房：地下室的幽靈王其實很怕孤單，大家才一直留下來陪牠玩。',
+      clue1: '【隱藏線索 1】住戶名冊：你發現自己的名字也在上面，備註寫著「最受歡迎的榮譽住戶」。',
+      clue2: '【隱藏線索 2】可愛合照：照片裡你戴著派對帽，和幽靈王一起比 YA！'
+    };
+    const collected = [...gameState.diaries, ...gameState.hiddenClues];
+    document.getElementById('invNotes').innerHTML = collected.length
+      ? collected.map(id => `<div class="border-l-4 border-pink-300 pl-2">${notesText[id] || id}</div>`).join('')
+      : '還沒收集到日記呢';
+  }
+
+  // ==================== 存檔 ====================
+  function saveGame() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...gameState, px: player.x, pz: player.z }));
+      document.getElementById('btnContinue').disabled = false;
+      showToast('✨ 進度已經存好啦！');
+    } catch (e) {}
+  }
+
+  function loadGame() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      Object.assign(gameState, data);
+      gameState.mode = 'playing';
+      buildWeaponModel(gameState.currentWeapon);
+      buildFloor(gameState.floor, { x: data.px || 0, z: data.pz || 10 });
+      return true;
+    } catch (e) { return false; }
+  }
+  if (localStorage.getItem(SAVE_KEY)) document.getElementById('btnContinue').disabled = false;
+
+  // ==================== 武器射擊 ====================
+  const raycaster = new THREE.Raycaster();
+  function switchWeapon(id) {
+    if (!gameState.ownedWeapons[id] || gameState.currentWeapon === id) return;
+    gameState.currentWeapon = id;
+    gameState.isReloading = false;
+    buildWeaponModel(id);
+    updateHUD();
+  }
+
+  function reloadWeapon() {
+    const cw = gameState.currentWeapon;
+    if (!cw || gameState.isReloading) return;
+    const def = WEAPON_DEFS[cw];
+    if (gameState.mag[cw] >= def.magSize || gameState.reserve[cw] <= 0) return;
+    gameState.isReloading = true;
+    gameState.reloadTimer = def.reloadTime;
+    sfx.playReload();
+    updateHUD();
+  }
+
+  function shootWeapon() {
+    const cw = gameState.currentWeapon;
+    if (!cw || gameState.isReloading || gameState.fireCooldown > 0) return;
+    const def = WEAPON_DEFS[cw];
+    if (gameState.mag[cw] <= 0) { reloadWeapon(); return; }
+    gameState.mag[cw]--;
+    gameState.fireCooldown = def.fireRate;
+    sfx.playShoot(def.type);
+
+    muzzleLight.color.setHex(def.color);
+    muzzleLight.intensity = 4.5;
+    weaponGroup.position.z = -0.35;
+    player.pitch = Math.min(1.2, player.pitch + def.recoil);
+
+    const spreadFactor = gameState.isAiming ? 0.35 : 1.0;
+
+    for (let p = 0; p < def.pellets; p++) {
+      const sx = (Math.random() - 0.5) * def.spread * spreadFactor;
+      const sy = (Math.random() - 0.5) * def.spread * spreadFactor;
+      raycaster.setFromCamera(new THREE.Vector2(sx, sy), camera);
+      raycaster.far = def.range;
+
+      const meshes = enemies.filter(e => !e.dead).map(e => e.mesh);
+      const hits = raycaster.intersectObjects(meshes, true);
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        const hitPoint = hits[0].point;
+        const enemy = enemies.find(e => !e.dead && (e.mesh === hitObj || e.mesh.children.includes(hitObj)));
+        if (enemy) {
+          let dmg = def.damage;
+          if (def.bonusGhost) dmg *= def.bonusGhost;
+          if (gameState.hasExorcistRelic) dmg *= 1.2;
+          enemy.hp -= dmg;
+          enemy.hitFlash = 0.14;
+          spawnBubbleBurst(hitPoint, def.color, 6);
+
+          if (enemy.hp <= 0 && !enemy.dead) {
+            enemy.dead = true;
+            spawnBubbleBurst(enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xfbcfe8, 16);
+            floorGroup.remove(enemy.mesh);
+            sfx.playPop();
+            gameState.kills++;
+            if (enemy.type === 'boss') {
+              gameState.bossDefeated = true;
+              gameState.escapeActive = true;
+              gameState.escapeTime = 90;
+              document.getElementById('bossBarWrap').classList.add('hidden');
+              showToast('🎉 可愛幽靈王化作泡泡啦！快在 90 秒內跑向逃生大門！', 5000);
+            }
+          }
+        }
+      }
+    }
+    updateHUD();
+  }
+
+  // ==================== 互動 ====================
+  function getNearestInteractable() {
+    let best = null, bestDist = 3.2;
+    for (const item of interactables) {
+      const d = Math.hypot(item.mesh.position.x - player.x, item.mesh.position.z - player.z);
+      if (d < bestDist) { bestDist = d; best = item; }
+    }
+    return best;
+  }
+
+  function interact() {
+    const item = getNearestInteractable();
+    if (!item) return;
+
+    if (item.type === 'key') { gameState.hasOfficeKey = true; sfx.playPickup(); showToast('🔑 撿到管理室小鑰匙！'); removeInteractable(item); }
+    else if (item.type === 'weapon') {
+      gameState.ownedWeapons[item.id] = true;
+      switchWeapon(item.id);
+      sfx.playPickup();
+      showToast(`🧸 獲得新玩具：${WEAPON_DEFS[item.id].name}！`);
+      removeInteractable(item);
+    } else if (item.type === 'ammo') {
+      const amt = item.id === 1 ? 18 : (item.id === 2 ? 8 : (item.id === 3 ? 30 : 12));
+      gameState.reserve[item.id] += amt;
+      sfx.playPickup();
+      showToast(`🫧 補充了 ${amt} 發泡泡/星光！`);
+      removeInteractable(item);
+    } else if (item.type === 'medkit') { gameState.medkits++; sfx.playPickup(); showToast('💖 撿到愛心補血包（Tab 使用）'); removeInteractable(item); }
+    else if (item.type === 'battery') { gameState.batteries++; sfx.playPickup(); showToast('🔋 撿到星星小電池（Tab 使用）'); removeInteractable(item); }
+    else if (item.type === 'diary') { gameState.diaries.push(item.id); sfx.playPickup(); showToast(`📖 收集可愛日記 (${gameState.diaries.length}/3)`); removeInteractable(item); }
+    else if (item.type === 'clue') { gameState.hiddenClues.push(item.id); sfx.playPickup(); showToast('✨ 發現隱藏線索！快打開背包看看'); removeInteractable(item); }
+    else if (item.type === 'code') { gameState.hasBasementCode = true; sfx.playPickup(); showToast('🔢 找到地下室密碼：7419！'); removeInteractable(item); }
+    else if (item.type === 'relic') { gameState.hasExorcistRelic = true; sfx.playPickup(); showToast('✨ 拿到閃亮幸運護符（傷害 +20%）'); removeInteractable(item); }
+    else if (item.type === 'door') {
+      sfx.playDoor();
+      if (item.id === 'to_2F') buildFloor('2F', { x: 0, z: 12 });
+      else if (item.id === 'to_1F') buildFloor('1F', { x: 0, z: -11 });
+      else if (item.id === 'to_3F') buildFloor('3F', { x: 0, z: 12 });
+      else if (item.id === 'to_B1') {
+        if (!gameState.hasBasementCode) { showToast('門鎖住囉！需要 3F 的密碼紙條 (7419)'); return; }
+        buildFloor('B1', { x: 0, z: 12 });
+      } else if (item.id === 'escape_exit') {
+        if (!gameState.bossDefeated) { showToast('要先打敗可愛幽靈王，大門才會打開喔！'); return; }
+        triggerEnding(gameState.hiddenClues.length >= 2 && gameState.hasExorcistRelic ? 'SECRET' : 'GOOD');
+      }
+    }
+    updateHUD();
+  }
+
+  function removeInteractable(item) {
+    floorGroup.remove(item.mesh);
+    interactables = interactables.filter(i => i !== item);
+  }
+
+  // ==================== 童話風三種結局 ====================
+  function triggerEnding(type) {
+    gameState.mode = 'ending';
+    document.exitPointerLock?.();
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('crosshair').classList.add('hidden');
+    document.getElementById('endingModal').classList.remove('hidden');
+
+    const titleEl = document.getElementById('endingTitle');
+    const descEl = document.getElementById('endingDesc');
+    const tagEl = document.getElementById('endingTag');
+
+    if (type === 'GOOD') {
+      tagEl.textContent = '🎉 HAPPY ESCAPE';
+      titleEl.textContent = 'GOOD ENDING｜快樂逃生！';
+      descEl.textContent = '你用滿天泡泡和星光成功說服了可愛幽靈王，並帶著所有日記順利走出公寓！\n回頭一看，小幽靈們還在窗邊對你開心地揮揮手呢。';
+    } else if (type === 'SECRET') {
+      tagEl.textContent = '👑 TRUE FAIRYTALE';
+      titleEl.textContent = 'SECRET ENDING｜派對總冠軍！';
+      descEl.textContent = '集齊所有隱藏線索後，你終於想起來啦——\n原來你就是這棟公寓的「榮譽小住戶」，今天只是你的驚喜歡迎派對！\n大家一起戴上皇冠吃了超大的草莓蛋糕。';
+    } else {
+      tagEl.textContent = '💤 NAP TIME';
+      titleEl.textContent = 'BAD ENDING｜被抱緊睡著啦';
+      descEl.textContent = '你的元氣用光光，被圓滾滾的小幽靈們合力蓋上棉被睡午覺啦！\n等精神恢復後再來挑戰一次吧！';
+    }
+
+    document.getElementById('endingStats').textContent =
+      `變成泡泡的幽靈：${gameState.kills} ｜ 可愛日記：${gameState.diaries.length}/3 ｜ 隱藏線索：${gameState.hiddenClues.length}/2`;
+  }
+
+  // ==================== 碰撞偵測 ====================
+  function checkCollision(nx, nz, radius = 0.45) {
+    if (Math.abs(nx) > FLOOR_LIMIT - radius || Math.abs(nz) > FLOOR_LIMIT - radius) return true;
+    for (const c of colliders) {
+      if (nx + radius > c.minX && nx - radius < c.maxX && nz + radius > c.minZ && nz - radius < c.maxZ) return true;
+    }
+    return false;
+  }
+
+  // ==================== 輸入事件 ====================
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (gameState.mode === 'playing') {
+      if (e.code === 'KeyF') { gameState.flashlightOn = !gameState.flashlightOn; sfx.playDoor(); }
+      else if (e.code === 'KeyE') interact();
+      else if (e.code === 'KeyR') reloadWeapon();
+      else if (e.code === 'Digit1') switchWeapon(1);
+      else if (e.code === 'Digit2') switchWeapon(2);
+      else if (e.code === 'Digit3') switchWeapon(3);
+      else if (e.code === 'Digit4') switchWeapon(4);
+      else if (e.code === 'Tab') { e.preventDefault(); openInventory(); }
+      else if (e.code === 'Escape') pauseGame();
+    } else if (gameState.mode === 'inventory' && (e.code === 'Tab' || e.code === 'Escape')) {
+      e.preventDefault(); closeInventory();
+    } else if (gameState.mode === 'paused' && e.code === 'Escape') resumeGame();
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  window.addEventListener('mousemove', (e) => {
+    if (gameState.mode !== 'playing' || document.pointerLockElement !== canvas) return;
+    const sens = 0.0022 * settings.sensitivity;
+    player.yaw -= e.movementX * sens;
+    player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - e.movementY * sens));
+  });
+
+  let mouseDownLeft = false;
+  window.addEventListener('mousedown', (e) => {
+    if (gameState.mode !== 'playing') return;
+    if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
+    if (e.button === 0) { mouseDownLeft = true; shootWeapon(); }
+    else if (e.button === 2) { gameState.isAiming = true; document.getElementById('crosshair').classList.add('aiming'); }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouseDownLeft = false;
+    if (e.button === 2) { gameState.isAiming = false; document.getElementById('crosshair').classList.remove('aiming'); }
+  });
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  function startNewGame() {
+    sfx.init();
+    Object.assign(gameState, {
+      mode: 'playing', floor: '1F', chapter: 1, hp: 100, sp: 100, battery: 100,
+      flashlightOn: true, currentWeapon: 0,
+      ownedWeapons: { 1: false, 2: false, 3: false, 4: false },
+      mag: { 1: 12, 2: 6, 3: 30, 4: 8 },
+      reserve: { 1: 36, 2: 12, 3: 60, 4: 16 },
+      medkits: 1, batteries: 1,
+      hasOfficeKey: false, hasBasementCode: false, hasExorcistRelic: false,
+      diaries: [], hiddenClues: [], bossDefeated: false, bossActive: false,
+      escapeActive: false, escapeTime: 90, kills: 0
+    });
+    buildWeaponModel(0);
+    buildFloor('1F', { x: 0, z: 11.5 });
+    document.getElementById('mainMenu').classList.add('hidden');
+    document.getElementById('endingModal').classList.add('hidden');
+    document.getElementById('pauseMenu').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('crosshair').classList.remove('hidden');
+    canvas.requestPointerLock?.();
+    showToast('✨ 歡迎來到 Q 版幽靈公寓！先去找鑰匙和玩具手槍吧', 4000);
+  }
+
+  function pauseGame() { gameState.mode = 'paused'; document.exitPointerLock?.(); document.getElementById('pauseMenu').classList.remove('hidden'); }
+  function resumeGame() { gameState.mode = 'playing'; document.getElementById('pauseMenu').classList.add('hidden'); canvas.requestPointerLock?.(); }
+  function openInventory() { gameState.mode = 'inventory'; document.exitPointerLock?.(); updateInventoryUI(); document.getElementById('inventoryModal').classList.remove('hidden'); }
+  function closeInventory() { gameState.mode = 'playing'; document.getElementById('inventoryModal').classList.add('hidden'); canvas.requestPointerLock?.(); }
+
+  // 按鈕綁定
+  document.getElementById('btnStart').onclick = startNewGame;
+  document.getElementById('btnContinue').onclick = () => {
+    sfx.init();
+    if (loadGame()) {
+      document.getElementById('mainMenu').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('crosshair').classList.remove('hidden');
+      canvas.requestPointerLock?.();
+    }
+  };
+  document.getElementById('btnResume').onclick = resumeGame;
+  document.getElementById('btnSaveGame').onclick = saveGame;
+  document.getElementById('btnRestart').onclick = startNewGame;
+  document.getElementById('btnEndingRestart').onclick = startNewGame;
+  document.getElementById('btnCloseInv').onclick = closeInventory;
+  document.getElementById('btnBackToMenu').onclick = () => {
+    gameState.mode = 'menu'; document.exitPointerLock?.();
+    document.getElementById('pauseMenu').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('crosshair').classList.add('hidden');
+    document.getElementById('mainMenu').classList.remove('hidden');
+    buildMenuBackdrop();
+  };
+  document.getElementById('btnEndingMenu').onclick = () => {
+    document.getElementById('endingModal').classList.add('hidden');
+    document.getElementById('mainMenu').classList.remove('hidden');
+    gameState.mode = 'menu'; buildMenuBackdrop();
+  };
+  document.getElementById('btnUseMedkit').onclick = () => {
+    if (gameState.medkits > 0 && gameState.hp < gameState.maxHp) {
+      gameState.medkits--; gameState.hp = Math.min(gameState.maxHp, gameState.hp + 50);
+      sfx.playPickup(); updateInventoryUI(); updateHUD();
+    }
+  };
+  document.getElementById('btnUseBattery').onclick = () => {
+    if (gameState.batteries > 0) {
+      gameState.batteries--; gameState.battery = Math.min(100, gameState.battery + 60);
+      sfx.playPickup(); updateInventoryUI(); updateHUD();
+    }
+  };
+  document.getElementById('btnSettings').onclick = () => document.getElementById('settingsModal').classList.remove('hidden');
+  document.getElementById('btnPauseSettings').onclick = () => document.getElementById('settingsModal').classList.remove('hidden');
+  document.getElementById('btnCloseSettings').onclick = () => document.getElementById('settingsModal').classList.add('hidden');
+  document.getElementById('btnControls').onclick = () => document.getElementById('controlsModal').classList.remove('hidden');
+  document.getElementById('btnCloseControls').onclick = () => document.getElementById('controlsModal').classList.add('hidden');
+
+  document.getElementById('optVolume').oninput = (e) => {
+    document.getElementById('volVal').textContent = `${e.target.value}%`;
+    sfx.setVolume(e.target.value / 100);
+  };
+  document.getElementById('optSens').oninput = (e) => {
+    settings.sensitivity = parseFloat(e.target.value);
+    document.getElementById('sensVal').textContent = settings.sensitivity.toFixed(1);
+  };
+  document.getElementById('optQuality').onchange = (e) => {
+    settings.quality = e.target.value;
+    renderer.shadowMap.enabled = settings.quality !== 'low';
+    renderer.setPixelRatio(settings.quality === 'high' ? Math.min(window.devicePixelRatio, 2) : 1);
+  };
+
+  // ==================== 主遊戲迴圈 ====================
+  let lastTime = performance.now();
+  buildMenuBackdrop();
+
+  function damagePlayer(amount) {
+    gameState.hp -= amount;
+    sfx.playHurt();
+    document.getElementById('damageOverlay').style.opacity = '0.85';
+    setTimeout(() => document.getElementById('damageOverlay').style.opacity = '0', 180);
+    document.body.classList.add('shaking');
+    setTimeout(() => document.body.classList.remove('shaking'), 230);
+    if (gameState.hp <= 0) { gameState.hp = 0; triggerEnding('BAD'); }
+    updateHUD();
+  }
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    const t = now * 0.001;
+
+    if (gameState.mode === 'menu') {
+      camera.position.z = 9 + Math.sin(t * 0.4) * 1.1;
+      camera.position.x = Math.sin(t * 0.3) * 0.5;
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (gameState.mode === 'playing') {
+      // 玩家移動
+      const forward = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+      const strafe = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      const wantsRun = keys['ShiftLeft'] && forward > 0 && gameState.sp > 5;
+      const speed = wantsRun ? 7.2 : 4.4;
+
+      if (wantsRun && (forward || strafe)) gameState.sp = Math.max(0, gameState.sp - 20 * dt);
+      else gameState.sp = Math.min(100, gameState.sp + 16 * dt);
+
+      const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+      let vx = (-sin * forward + cos * strafe);
+      let vz = (-cos * forward - sin * strafe);
+      const len = Math.hypot(vx, vz);
+      if (len > 0) {
+        vx = (vx / len) * speed * dt; vz = (vz / len) * speed * dt;
+        if (!checkCollision(player.x + vx, player.z)) player.x += vx;
+        if (!checkCollision(player.x, player.z + vz)) player.z += vz;
+        gameState.headBobTime += dt * (wantsRun ? 13 : 8.5);
+        gameState.stepTimer -= dt;
+        if (gameState.stepTimer <= 0 && player.onGround) {
+          sfx.playStep(wantsRun);
+          gameState.stepTimer = wantsRun ? 0.3 : 0.45;
+        }
+      }
+
+      if (keys['Space'] && player.onGround) { player.vy = 6.2; player.onGround = false; }
+      player.vy -= 17 * dt;
+      player.y += player.vy * dt;
+      if (player.y <= 1.7) { player.y = 1.7; player.vy = 0; player.onGround = true; }
+
+      const bobY = len > 0 && player.onGround ? Math.sin(gameState.headBobTime) * 0.05 : 0;
+      camera.position.set(player.x, player.y + bobY, player.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+
+      const targetFov = gameState.isAiming ? 48 : 72;
+      camera.fov += (targetFov - camera.fov) * 12 * dt;
+      camera.updateProjectionMatrix();
+
+      if (gameState.flashlightOn && gameState.battery > 0) {
+        gameState.battery = Math.max(0, gameState.battery - 0.65 * dt);
+        flashlight.intensity = 1.8;
+      } else flashlight.intensity = 0;
+
+      if (gameState.fireCooldown > 0) gameState.fireCooldown -= dt;
+      if (mouseDownLeft && gameState.currentWeapon === 3) shootWeapon();
+      if (gameState.isReloading) {
+        gameState.reloadTimer -= dt;
+        if (gameState.reloadTimer <= 0) {
+          const cw = gameState.currentWeapon;
+          const take = Math.min(WEAPON_DEFS[cw].magSize - gameState.mag[cw], gameState.reserve[cw]);
+          gameState.mag[cw] += take; gameState.reserve[cw] -= take;
+          gameState.isReloading = false; updateHUD();
+        }
+      }
+      muzzleLight.intensity = Math.max(0, muzzleLight.intensity - 28 * dt);
+      weaponGroup.position.z += (-0.46 - weaponGroup.position.z) * 14 * dt;
+
+      // 道具飄浮
+      for (const item of interactables) {
+        if (item.geomType !== 'door' && item.geomType !== 'paper') {
+          item.mesh.rotation.y += dt * 1.5;
+          item.mesh.position.y = item.baseY + Math.sin(t * 2.8) * 0.09;
+        }
+      }
+
+      // 互動提示
+      const near = getNearestInteractable();
+      const promptEl = document.getElementById('interactPrompt');
+      if (near) { promptEl.textContent = `按 E：${near.label}`; promptEl.classList.remove('hidden'); }
+      else promptEl.classList.add('hidden');
+
+      // Q 版敵人 AI
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const dx = player.x - e.mesh.position.x;
+        const dz = player.z - e.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+
+        // 可愛飄浮/蹦跳動畫
+        e.hopPhase += dt * (e.type === 'crawler' ? 7 : 3);
+        e.mesh.position.y = e.type === 'crawler'
+          ? Math.abs(Math.sin(e.hopPhase)) * 0.45
+          : Math.sin(e.hopPhase) * 0.18;
+
+        if (e.hitFlash > 0) {
+          e.hitFlash -= dt;
+          e.mesh.scale.setScalar(1.0 + Math.sin(e.hitFlash * 40) * 0.12);
+        } else {
+          e.mesh.scale.setScalar(1.0);
+        }
+
+        if (dist < e.detect) e.state = 'chase';
+        if (e.state === 'chase' && dist > e.range) {
+          e.mesh.position.x += (dx / dist) * e.speed * dt;
+          e.mesh.position.z += (dz / dist) * e.speed * dt;
+          e.mesh.lookAt(player.x, e.mesh.position.y, player.z);
+        } else if (e.state === 'patrol') {
+          e.patrolAngle += dt * 0.6;
+          e.mesh.position.x = e.originX + Math.cos(e.patrolAngle) * 1.8;
+          e.mesh.position.z = e.originZ + Math.sin(e.patrolAngle) * 1.8;
+        }
+
+        if (e.attackCd > 0) e.attackCd -= dt;
+        if (dist <= e.range && e.attackCd <= 0) {
+          e.attackCd = 1.25;
+          damagePlayer(e.dmg);
+        }
+
+        // 幽靈王 BOSS 特殊行為：發射彩色泡泡球 + 召喚小幽靈
+        if (e.type === 'boss') {
+          document.getElementById('bossHpText').textContent = `${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}`;
+          document.getElementById('bossHpBar').style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
+
+          e.bubbleCd -= dt;
+          if (e.bubbleCd <= 0) {
+            e.bubbleCd = 3.2;
+            const colors = [0xf472b6, 0x7dd3fc, 0x6ee7b7, 0xfde047];
+            const bMesh = new THREE.Mesh(
+              new THREE.SphereGeometry(0.32, 12, 12),
+              new THREE.MeshBasicMaterial({ color: colors[Math.floor(Math.random() * colors.length)] })
+            );
+            bMesh.position.copy(e.mesh.position).add(new THREE.Vector3(0, 1.5, 0));
+            floorGroup.add(bMesh);
+            const dir = new THREE.Vector3(player.x - bMesh.position.x, 0, player.z - bMesh.position.z).normalize();
+            bubbles.push({ mesh: bMesh, vel: dir.multiplyScalar(7.2), life: 4 });
+            sfx.playPop();
+          }
+
+          e.summonCd -= dt;
+          if (e.summonCd <= 0 && enemies.filter(x => !x.dead).length < 4) {
+            e.summonCd = 14;
+            spawnEnemy('ghost', e.mesh.position.x + 2.4, e.mesh.position.z + 2);
+            showToast('👑 幽靈王召喚了一隻棉花糖小幽靈！');
+          }
+        }
+      }
+
+      // BOSS 泡泡球移動與判定
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        const b = bubbles[i];
+        b.life -= dt;
+        b.mesh.position.addScaledVector(b.vel, dt);
+        const d = Math.hypot(b.mesh.position.x - player.x, b.mesh.position.z - player.z);
+        if (d < 0.85) {
+          damagePlayer(10);
+          spawnBubbleBurst(b.mesh.position, 0xf9a8d4, 6);
+          floorGroup.remove(b.mesh);
+          bubbles.splice(i, 1);
+        } else if (b.life <= 0) {
+          floorGroup.remove(b.mesh);
+          bubbles.splice(i, 1);
+        }
+      }
+
+      if (gameState.escapeActive) {
+        gameState.escapeTime -= dt;
+        if (gameState.escapeTime <= 0) triggerEnding('BAD');
+      }
+
+      // 泡泡粒子
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 2.2));
+        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+      }
+
+      updateHUD();
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  window.onload = () => requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
